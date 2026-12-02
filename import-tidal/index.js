@@ -204,6 +204,144 @@ async function accountPlaylists(settings) {
   return playlists;
 }
 
+// A track-level source: finds and downloads the exact Tidal track through
+// Tidarr, for songs an album search can't reach — remixes that live on
+// another release, singles only on compilations, shuffled artist credits.
+// Aurral keeps trying higher-priority album sources first and still checks
+// the file it gets back.
+function cleanText(value) {
+  return String(value || "").replace(/\s+/g, " ").trim();
+}
+
+function trackSearchQueries(track) {
+  const artist = cleanText(track.artist);
+  const title = cleanText(track.title);
+  const album = cleanText(track.album);
+  const queries = [];
+  const add = (value) => {
+    const query = cleanText(value);
+    if (query && !queries.some((seen) => seen.toLowerCase() === query.toLowerCase())) queries.push(query);
+  };
+  if (artist && title) add(artist + " " + title);
+  // Tidal credits sometimes hide in the title: "Daffofillic - Ubalist" by
+  // Mause. Try both halves as artist, and the halves alone.
+  const halves = title.split(/\s+[-–—]\s+/);
+  if (halves.length > 1) {
+    const left = cleanText(halves[0]);
+    const right = cleanText(halves[halves.length - 1]);
+    if (artist && right) add(artist + " " + right);
+    if (left && right) add(left + " " + right);
+    add(right);
+  }
+  if (title) add(title);
+  if (album && title) add(album + " " + title);
+  if (artist && album) add(artist + " " + album);
+  return queries.slice(0, 6);
+}
+
+async function tidalTrackSearch(query, settings) {
+  const tidarr = tidarrBase(settings);
+  if (!tidarr) throw new Error("This download source needs a Tidarr URL in the plugin's settings.");
+  const tidarrHeaders = { Accept: "application/json" };
+  const key = tidarrKey(settings);
+  if (key) tidarrHeaders["X-Api-Key"] = key;
+  const path = "/proxy/tidal/v2/search?query=" + encodeURIComponent(query) + "&countryCode=" + countryCode(settings) + "&limit=20&offset=0";
+  const response = await httpGet(tidarr + path, tidarrHeaders, "your Tidarr server");
+  const body = await readJson(response);
+  if (response.ok) return (body && body.tracks && body.tracks.items) || [];
+  if (response.status === 401) {
+    throw new Error(body && body.userMessage ? "Tidarr: " + body.userMessage : "Tidarr answered 401. Log in to Tidal in Tidarr.");
+  }
+  if (response.status === 403) {
+    throw new Error("Tidarr rejected the request. Check the Tidarr URL and API key in the settings.");
+  }
+  if (response.status === 502) {
+    throw new Error("Tidarr couldn't reach Tidal. Check that Tidarr can reach the internet.");
+  }
+  const message = body && body.userMessage ? ": " + body.userMessage : "";
+  throw new Error("Tidarr answered " + response.status + message);
+}
+
+function trackSearchResult(t) {
+  const names = artistNames(t);
+  let title = cleanText(t.title);
+  if (t.version && !title.toLowerCase().includes(String(t.version).toLowerCase())) {
+    title += " (" + t.version + ")";
+  }
+  return {
+    id: String(t.id),
+    title,
+    artist: names.join(", ") || "Unknown artist",
+    album: t.album && t.album.title ? t.album.title : null,
+    durationMs: t.duration ? Math.round(t.duration * 1000) : null,
+    format: "flac",
+    data: { trackId: t.id },
+  };
+}
+
+const STREAM_EXTENSIONS = [
+  ["flac", ".flac"],
+  ["mp4", ".m4a"],
+  ["aac", ".aac"],
+  ["mpeg", ".mp3"],
+  ["ogg", ".ogg"],
+  ["wav", ".wav"],
+];
+
+const tidalTrackSource = {
+  async search({ settings, track }) {
+    const seen = new Set();
+    const results = [];
+    for (const query of trackSearchQueries(track)) {
+      const items = await tidalTrackSearch(query, settings);
+      for (const item of items) {
+        if (!item || item.id == null || item.streamReady === false) continue;
+        const id = String(item.id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        results.push(trackSearchResult(item));
+        if (results.length >= 50) break;
+      }
+      if (results.length >= 50) break;
+    }
+    return results;
+  },
+
+  async download({ settings, result, directory }) {
+    const tidarr = tidarrBase(settings);
+    if (!tidarr) throw new Error("This download source needs a Tidarr URL in the plugin's settings.");
+    const trackId = result && result.data && result.data.trackId;
+    if (!trackId) throw new Error("The search result carries no Tidal track id.");
+
+    const tidarrHeaders = { Accept: "application/json" };
+    const key = tidarrKey(settings);
+    if (key) tidarrHeaders["X-Api-Key"] = key;
+    const signResponse = await httpGet(tidarr + "/api/stream/sign/" + encodeURIComponent(String(trackId)), tidarrHeaders, "your Tidarr server");
+    const signBody = await readJson(signResponse);
+    if (!signResponse.ok || !signBody || !signBody.url) {
+      const message = signBody && signBody.message ? ": " + signBody.message : "";
+      throw new Error("Tidarr couldn't sign a stream for track " + trackId + " (HTTP " + signResponse.status + message + "). Log in to Tidal in Tidarr and check the track is playable.");
+    }
+    const audio = await httpGet(tidarr + signBody.url, {}, "your Tidarr server");
+    if (!audio.ok) throw new Error("Tidarr's stream answered " + audio.status + " for track " + trackId + ".");
+    const contentType = String(audio.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("audio") && !contentType.includes("video")) {
+      throw new Error("Tidarr streamed " + (contentType || "an unknown type") + " instead of audio for track " + trackId + ".");
+    }
+    const ext = (STREAM_EXTENSIONS.find(([needle]) => contentType.includes(needle)) || [null, ".flac"])[1];
+    const buffer = Buffer.from(await audio.arrayBuffer());
+    const name = (cleanText(result.artist) + " - " + cleanText(result.title) + ext)
+      .replace(/[\\/:*?"<>|]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 150);
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(directory + "/" + name, buffer);
+    console.log("Downloaded Tidal track " + trackId + " (" + Math.round(buffer.length / 1024) + " KB) through Tidarr's stream.");
+    return { path: name };
+  },
+};
+
 export default {
   async test({ settings }) {
     const response = await httpGet(API_BASE + probePath(settings), {
@@ -234,4 +372,6 @@ export default {
       return fetchPlaylistTracks(playlistIdFromUrl(url), settings);
     },
   },
+
+  downloadSource: tidalTrackSource,
 };

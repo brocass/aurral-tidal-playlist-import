@@ -12,6 +12,10 @@ Paste the playlist's link in Aurral's **Import playlist** dialog (Tidal app: ⋯
    - To also import **private and user-created** playlists, run [Tidarr](https://github.com/cstaelen/tidarr), log in to Tidal there, and fill in the plugin's **Tidarr URL** (and **Tidarr API key** if your Tidarr has a password). Test then reports how many playlists it can see on your account.
 3. **Import playlist → Tidal** → paste a playlist link → **Load** → **Import**.
 
+## Download source
+
+From v0.4.0 the plugin is also a Tidal **download source** (through your Tidarr). Aurral's album-based sources can miss tracks that only exist inside other releases — remixes, singles on compilations, tracks whose Tidal credit differs from the playlist's. This source searches Tidal's **track** index instead, finds the exact song, and downloads it through Tidarr's stream. Give it a **higher priority number** (lower priority) than your album sources in Settings > Plugins so it acts as the fallback.
+
 ## Notes
 
 - Country code defaults to `US`; set it if your playlists live in another Tidal region.

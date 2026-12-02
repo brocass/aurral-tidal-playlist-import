@@ -1,15 +1,15 @@
 {
   "id": "import-tidal",
   "name": "Tidal Playlist Import",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": 1,
-  "description": "Imports a playlist from Tidal. Paste its link in Import playlist and pick a sync interval; Aurral downloads only the tracks your Library is missing, then keeps the playlist synced if you chose an interval. With a Tidarr server in the settings it uses your own Tidal login, so private playlists work.",
+  "description": "Imports a playlist from Tidal, downloading only the tracks your Library is missing. Also a Tidal download source through Tidarr: when an album search can't find a track, like a remix, it finds and downloads the exact track from your own Tidal login.",
   "repository": "https://github.com/brocass/aurral-tidal-playlist-import",
   "uses": [
     "api.tidal.com",
     "resources.tidal.com",
     "Public Tidal playlist links",
-    "Your Tidarr server, if you set one"
+    "Your Tidarr server and its playlists"
   ],
   "settings": [
     {
@@ -31,7 +31,7 @@
       "label": "Tidarr URL",
       "type": "text",
       "required": false,
-      "help": "Like http://192.168.1.10:8484. With it, imports go through your own Tidal login in Tidarr, so private playlists work too."
+      "help": "Like http://192.168.1.10:8484. With it, imports go through your own Tidal login in Tidarr, so private playlists work, and the download source can fetch single tracks."
     },
     {
       "key": "tidarrApiKey",
@@ -44,7 +44,7 @@
   "test": true,
   "actions": [],
   "events": [],
-  "downloadSource": null,
+  "downloadSource": {},
   "importList": {
     "label": "Tidal",
     "hosts": [
