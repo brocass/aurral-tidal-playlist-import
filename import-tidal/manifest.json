@@ -1,16 +1,15 @@
 {
   "id": "import-tidal",
   "name": "Tidal Playlist Import",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "api": 1,
-  "description": "Imports a playlist from Tidal, downloading only the tracks your Library is missing. Also a Tidal download source through Tidarr for tracks an album search can't reach. Normalises every download's genre tag to your approved whitelist, and sweeps the Library for files other tools retag.",
+  "description": "Imports a playlist from Tidal, downloading only the tracks your Library is missing. Also a Tidal download source through Tidarr for tracks an album search can't reach, like remixes.",
   "repository": "https://github.com/brocass/aurral-tidal-playlist-import",
   "uses": [
     "api.tidal.com",
     "resources.tidal.com",
     "Public Tidal playlist links",
-    "Your Tidarr server and its playlists",
-    "Your Library folder's files, for genre tags"
+    "Your Tidarr server and its playlists"
   ],
   "settings": [
     {
@@ -44,7 +43,7 @@
   ],
   "test": true,
   "actions": [],
-  "events": ["download.finished"],
+  "events": [],
   "downloadSource": {},
   "importList": {
     "label": "Tidal",
@@ -54,6 +53,6 @@
       "listen.tidal.com"
     ]
   },
-  "schedule": "15m",
+  "schedule": null,
   "apiAccess": false
 }

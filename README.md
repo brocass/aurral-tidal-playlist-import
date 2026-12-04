@@ -18,7 +18,7 @@ From v0.4.0 the plugin is also a Tidal **download source** (through your Tidarr)
 
 ## Genre normalisation
 
-From v0.5.0 the plugin also normalises genre tags on **every download**, whatever its source. Aurral stamps each downloaded file with the album's top-5 provider genres — raw names like *Leftfield*, *Tech House* or *Boom Bap* — which undoes any cleanup done before the file lands in the Library. This plugin listens for Aurral's `download.finished` event, which fires after that stamp, and rewrites the file's genre tag (FLAC `GENRE`, MP3 `TCON`, M4A `©gen`) so it holds only genres from its approved whitelist, with common aliases mapped to approved parents (`Leftfield` → Electronic, `Tech House` → House + Techno, `Boom Bap` → Hip Hop, …). A file whose only genres are unapproved keeps them.
+Genre normalisation moved to its own plugin: [aurral-genre-whitelist](https://github.com/brocass/aurral-genre-whitelist). It keeps every file's genre tag inside an approved whitelist — after every download, and with a 15-minute sweep that catches files other tools retag, like Lidarr's imports.
 
 ## Notes
 
