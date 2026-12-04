@@ -1,5 +1,6 @@
 const API_BASE = "https://api.tidal.com";
 import { normaliseGenreTag } from "./lib/genres.js";
+import { sweepGenres } from "./lib/sweep.js";
 const BUILT_IN_TOKEN = "gsFXkJqGrUNoYMQPZe4k3WKwijnrp8iGSwn3bApe";
 const MAX_TRACKS = 5000;
 const MAX_PLAYLISTS = 500;
@@ -395,6 +396,25 @@ export default {
     async fetch({ url, settings }) {
       return fetchPlaylistTracks(playlistIdFromUrl(url), settings);
     },
+  },
+
+  // Every 15 minutes, normalise the genre tags of every library file changed
+  // since the last run. Downloads through Aurral's pipeline are already fixed
+  // by the download.finished event; the sweep catches the rest — Lidarr
+  // imports its own downloads into the Library folder and tags them with its
+  // own genres after the event could ever fire, and so do any manual copies.
+  async scheduled({ libraryFolder, dataFolder }) {
+    try {
+      const summary = await sweepGenres({ libraryFolder, dataFolder });
+      if (summary.changed || summary.candidates) {
+        console.log(
+          "Genre sweep: " + summary.checked + " of " + summary.candidates +
+            " changed file(s) checked, " + summary.changed + " normalised.",
+        );
+      }
+    } catch (error) {
+      console.log("Genre sweep failed: " + (error && error.message ? error.message : error));
+    }
   },
 
   downloadSource: tidalTrackSource,
