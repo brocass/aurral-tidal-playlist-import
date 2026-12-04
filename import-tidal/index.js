@@ -1,4 +1,5 @@
 const API_BASE = "https://api.tidal.com";
+import { normaliseGenreTag } from "./lib/genres.js";
 const BUILT_IN_TOKEN = "gsFXkJqGrUNoYMQPZe4k3WKwijnrp8iGSwn3bApe";
 const MAX_TRACKS = 5000;
 const MAX_PLAYLISTS = 500;
@@ -343,6 +344,29 @@ const tidalTrackSource = {
 };
 
 export default {
+  events: {
+    // Aurral stamps every downloaded file with the album's top-5 provider
+    // genres right before this event fires, so this is the one hook that
+    // always runs after the stamp: it rewrites the genre tag to the approved
+    // whitelist. Files whose only genres are unapproved keep them. Never
+    // throws: a failed file just logs, since three failures turn the plugin
+    // off.
+    async "download.finished"({ track }) {
+      const filePath = track && track.path;
+      if (!filePath) return;
+      try {
+        const result = await normaliseGenreTag(filePath);
+        if (!result) {
+          console.log("Skipped genre normalisation for " + filePath + ": a format the plugin can't tag.");
+        } else if (result.changed) {
+          console.log("Genres for " + filePath + ": " + (result.before || "<none>") + " -> " + result.after);
+        }
+      } catch (error) {
+        console.log("Could not normalise the genres of " + filePath + ": " + (error && error.message ? error.message : error));
+      }
+    },
+  },
+
   async test({ settings }) {
     const response = await httpGet(API_BASE + probePath(settings), {
       "x-tidal-token": publicToken(settings), "User-Agent": "aurral-import-tidal/1.0",
